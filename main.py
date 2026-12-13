@@ -192,7 +192,7 @@ def _freeze(cur, user_id: str, amount: Decimal) -> None:
 
 
 def _settle(cur, *, user_id: str, project: str, request_id: str, vendor_model: str,
-            hit: int, miss: int, out: int, peak: bool, estimate: Decimal,
+            model_alias: str, hit: int, miss: int, out: int, peak: bool, estimate: Decimal,
             latency_ms: int, api_key_hash: str, status: str = "ok") -> Decimal:
     cost = _cost_cny(vendor_model, cache_hit=hit, cache_miss=miss, output=out, peak=peak)
     cur.execute(
@@ -203,7 +203,7 @@ def _settle(cur, *, user_id: str, project: str, request_id: str, vendor_model: s
         values (%s,%s,%s,%s,%s,'deepseek',%s,%s,%s,%s,%s,%s,%s,%s)
         on conflict (request_id) do nothing
         """,
-        (request_id, user_id, project, api_key_hash, vendor_model,
+        (request_id, user_id, project, api_key_hash, model_alias, vendor_model,
          hit + miss, hit, out, peak, cost, latency_ms, status),
     )
     cur.execute(
@@ -399,7 +399,7 @@ async def chat_completions(request: Request):
                 with conn.cursor() as cur:
                     cost = _settle(cur, user_id=ident["user_id"], project=ident["project"],
                                    request_id=request_id, vendor_model=vendor_model,
-                                   hit=hit, miss=miss, out=out_tok, peak=peak,
+                                   model_alias=alias, hit=hit, miss=miss, out=out_tok, peak=peak,
                                    estimate=estimate, latency_ms=latency,
                                    api_key_hash=ident["key_hash"])
                 conn.commit()
