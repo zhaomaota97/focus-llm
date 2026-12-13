@@ -403,6 +403,16 @@ async def chat_completions(request: Request):
                                    estimate=estimate, latency_ms=latency,
                                    api_key_hash=ident["key_hash"])
                 conn.commit()
+            except Exception:
+                # 记账失败绝不能把冻结额度漏在账上
+                conn.rollback()
+                try:
+                    with conn.cursor() as cur:
+                        _release(cur, ident["user_id"], estimate)
+                    conn.commit()
+                except Exception as e2:
+                    log.error("释放冻结失败 user=%s req=%s err=%s", ident["user_id"], request_id, e2)
+                log.exception("结算失败 user=%s req=%s", ident["user_id"], request_id)
             finally:
                 _put(conn)
         log.info("ok user=%s project=%s model=%s hit=%d miss=%d out=%d peak=%s cost=%.6f cny",
@@ -472,6 +482,15 @@ async def chat_completions(request: Request):
                             api_key_hash=ident["key_hash"], status=status,
                         )
                     conn.commit()
+                except Exception:
+                    conn.rollback()
+                    try:
+                        with conn.cursor() as cur:
+                            _release(cur, ident["user_id"], estimate)
+                        conn.commit()
+                    except Exception as e2:
+                        log.error("释放冻结失败 user=%s req=%s err=%s", ident["user_id"], request_id, e2)
+                    log.exception("流式结算失败 user=%s req=%s", ident["user_id"], request_id)
                 finally:
                     _put(conn)
             log.info(

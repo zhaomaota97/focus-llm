@@ -137,6 +137,17 @@ def cmd_report(a):
         print(f"  合计 {total:.4f} 元 = {total / CREDIT_UNIT:.2f} 积分")
 
 
+def cmd_reset_frozen(a):
+    """清理泄漏的冻结额度（例如结算异常中断留下的）。确认没有在跑的请求再用。"""
+    with conn() as c, c.cursor() as cur:
+        if a.user:
+            cur.execute("update llm.account set frozen=0, updated_at=now() where user_id=%s returning balance", (a.user,))
+        else:
+            cur.execute("update llm.account set frozen=0, updated_at=now() returning user_id, balance")
+        rows = cur.fetchall()
+    print(f"已清零 {len(rows)} 个账户的冻结额度")
+
+
 def main():
     p = argparse.ArgumentParser(description="focus-llm 运维脚本")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -158,6 +169,8 @@ def main():
     kr = sub.add_parser("key-revoke"); kr.add_argument("--key-hash", required=True); kr.set_defaults(func=cmd_key_revoke)
 
     r = sub.add_parser("report"); r.add_argument("--since", default="2026-01-01"); r.set_defaults(func=cmd_report)
+
+    rf = sub.add_parser("reset-frozen"); rf.add_argument("--user"); rf.set_defaults(func=cmd_reset_frozen)
 
     a = p.parse_args()
     a.func(a)
