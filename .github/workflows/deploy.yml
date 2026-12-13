@@ -1,0 +1,23 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    uses: zhaomaota97/focus-infra/.github/workflows/deploy-app.yml@v2
+    with:
+      app: focus-llm
+      type: docker
+      domain: llm.focus.beer
+      port: 8080
+      health_path: /health
+      memory_limit: 256m
+      transport: ssh
+      use_env_file: true     # 读 /srv/stack/focus-llm/.env（上游 key 只存服务器）
+      data_network: true     # 连 platform-postgres 记积分账
+      compress: true
+    secrets: inherit
