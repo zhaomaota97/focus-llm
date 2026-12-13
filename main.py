@@ -453,21 +453,31 @@ async def chat_completions(request: Request):
         finally:
             await client.aclose()
             latency = int((time.monotonic() - start) * 1000)
+            hit, miss, out_tok = _tokens(usage)
+            peak = _is_peak()
+            cost = _cost_cny(vendor_model, cache_hit=hit, cache_miss=miss, output=out_tok, peak=peak)
+            if not usage:
+                # 上游没回 usage（异常中断）：按冻结估算收费并标记，避免白嫖
+                cost = estimate
+                status = status if status != "ok" else "no_usage"
             if _db_ready():
-                hit, miss, out_tok = _tokens(usage)
                 conn = _db()
                 try:
                     with conn.cursor() as cur:
-                        _settle(cur, user_id=ident["user_id"], project=ident["project"],
-                                request_id=request_id, vendor_model=vendor_model,
-                                hit=hit, miss=miss, out=out_tok, peak=_is_peak(),
-                                estimate=estimate, latency_ms=latency,
-                                api_key_hash=ident["key_hash"], status=status)
+                        cost = _settle(
+                            cur, user_id=ident["user_id"], project=ident["project"],
+                            request_id=request_id, vendor_model=vendor_model,
+                            model_alias=alias, hit=hit, miss=miss, out=out_tok, peak=peak,
+                            estimate=estimate, latency_ms=latency,
+                            api_key_hash=ident["key_hash"], status=status,
+                        )
                     conn.commit()
                 finally:
                     _put(conn)
-                log.info("stream user=%s req=%s status=%s hit=%d miss=%d out=%d",
-                         ident["user_id"], request_id, status, hit, miss, out_tok)
+            log.info(
+                "stream user=%s req=%s status=%s hit=%d miss=%d out=%d peak=%s cost=%.8f cny",
+                ident["user_id"], request_id, status, hit, miss, out_tok, peak, cost,
+            )
 
     return StreamingResponse(
         relay(),
